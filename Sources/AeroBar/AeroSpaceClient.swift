@@ -93,6 +93,12 @@ final class AeroSpaceClient {
     /// failure, or non-zero exit status.
     @discardableResult
     private func run(_ args: [String]) throws -> String {
+        // Drain Foundation's temporaries after every command instead of
+        // whenever the calling queue next goes idle.
+        try autoreleasepool { try runProcess(args) }
+    }
+
+    private func runProcess(_ args: [String]) throws -> String {
         guard let path = executablePath ?? resolveExecutable() else {
             throw ClientError.executableNotFound
         }
@@ -105,6 +111,13 @@ final class AeroSpaceClient {
         let stderrPipe = Pipe()
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
+        // Releasing the Pipes doesn't reliably close their descriptors, and
+        // this runs on every workspace switch: close them explicitly or
+        // they pile up for as long as the app runs.
+        defer {
+            try? stdoutPipe.fileHandleForReading.close()
+            try? stderrPipe.fileHandleForReading.close()
+        }
 
         do {
             try process.run()
