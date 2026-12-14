@@ -16,18 +16,15 @@
 # active-workspace badge -- see README section 9.
 font-size = 13
 
-# Extra room (points) added on each SIDE of every auto-sized button, i.e.
-# the gap BETWEEN adjacent buttons. 0 (the default) means no extra gap.
+# Extra room (points) added on each SIDE of every auto-sized workspace, i.e.
+# the gap BETWEEN adjacent numbers. 0 (the default) means no extra gap.
 # Ignored once `item-width` below is set.
 spacing = 0
 
-# Explicit total width (points) for every workspace button, overriding
-# the automatic font-size/spacing-based sizing. This changes ONLY the
-# button's own footprint (and the gray box macOS draws on click/hold) --
-# the digit/badge itself always stays at its normal font-size-driven
-# size, never scaled up or down by this. Set it narrower than the badge
-# needs and the badge is simply clipped at the button's edges rather than
-# shrunk. Leave commented out to use automatic sizing instead.
+# Explicit width (points) of every workspace, overriding the automatic
+# font-size/spacing-based sizing. The digit/badge itself always stays at its
+# normal font-size-driven size; set this narrower than the badge needs and
+# the badge is clipped rather than shrunk.
 # item-width = 20
 
 # Fixed number of workspace buttons to show, centered on the active one.

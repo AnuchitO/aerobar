@@ -25,24 +25,16 @@ struct Configuration {
     var fontSize: Double = 13
 
     /// Extra horizontal padding (points) added on each side of every
-    /// workspace button, widening the button itself -- NSStatusItem has
-    /// no separate "gap" API, so this is how visual spacing between
-    /// adjacent buttons is controlled. Only applies when `fixedItemWidth` is
-    /// nil (auto-sized buttons); ignored once you set an explicit width.
-    /// Default 0 makes each button fit its content only, matching how a
-    /// native menu-bar item (e.g. the Input Source/language indicator)
-    /// has no extra padding around it.
+    /// workspace's slot in the strip. Only applies when `fixedItemWidth` is
+    /// nil (auto-sized slots). Default 0 adds no padding beyond the badge's
+    /// own size.
     var spacing: Double = 0
 
-    /// Explicit total width (points) for every workspace button --
-    /// including the gray box macOS draws on click/hold, which always
-    /// fills the whole button. When nil (the default), width is computed
-    /// automatically from font-size (see WorkspaceStatusBarController).
-    /// Changes ONLY the button's own footprint -- the digit/badge itself
-    /// is always drawn at its font-size-driven natural size regardless of
-    /// this value, never scaled up or down. Set it narrower than that
-    /// natural size and the badge is simply clipped by the button's
-    /// edges rather than shrunk.
+    /// Explicit width (points) of every workspace's slot in the strip. When
+    /// nil (the default), width is computed automatically from font-size
+    /// (see WorkspaceStatusBarController). The digit/badge is always drawn
+    /// at its font-size-driven natural size; a narrower slot clips it
+    /// rather than shrinking it.
     var fixedItemWidth: Double?
 
     /// Fixed number of workspace buttons to show. When nil (the default),

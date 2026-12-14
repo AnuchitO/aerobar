@@ -1,7 +1,7 @@
 # AeroBar
 
 A tiny, native macOS menu-bar utility that replaces SketchyBar's workspace
-indicator with real `NSStatusItem`s in the actual system menu bar. Buttons
+indicator with a real `NSStatusItem` in the actual system menu bar. Buttons
 for your AeroSpace workspaces, always clickable, in keyboard-row order
 (`1 2 3 4 5 6 7 8 9 0`), capped to a small fixed count next to a MacBook's
 camera notch.
@@ -18,8 +18,8 @@ timers of any kind** -- see section 3.
 
 ## 1. What it does
 
-- Draws one native `NSStatusItem` per workspace, directly in the system
-  menu bar.
+- Draws all workspaces in one native `NSStatusItem`, directly in the
+  system menu bar, so no other menu-bar icon can sit between the numbers.
 - Clicking a workspace button runs the equivalent of `aerospace workspace
   <name>`.
 - Highlights the currently focused workspace with a small white
@@ -171,36 +171,31 @@ itself starting or quitting. No polling loop exists anywhere in the app.
 
 Every update compares the freshly-read focused workspace against the
 app's cached value. The active button is drawn as a single flattened
-badge image -- a solid white, rounded-square background with the digit
-sized to fill it -- deliberately mimicking macOS's own Input Source
-(language) menu-bar glyph, a familiar, unmistakable "this one is
-selected" look. Being one bitmap (not a text layer plus a separate
-background layer) means there's no draw-order ambiguity that could let a
-background paint over the digit. Every other button is plain,
-regular-weight text in `NSColor.secondaryLabelColor`, with a faint hover
-wash when the pointer is over it.
+badge -- a solid white, rounded-square background with the digit sized to
+fill it -- deliberately mimicking macOS's own Input Source (language)
+menu-bar glyph, a familiar, unmistakable "this one is selected" look. Every
+other number is plain, regular-weight text in
+`NSColor.secondaryLabelColor`, with a faint hover wash when the pointer is
+over it and a stronger one while it is pressed.
 
 ## 10. How to configure button size and spacing
 
-By default, each button auto-sizes to `font-size + 10` wide, plus
-`spacing` (points) added on each side -- `spacing = 0` (the default)
-means no extra gap beyond that.
+All workspaces share one status item, divided into equal-width slots, one
+per workspace. By default each slot is `font-size + 10` wide, plus
+`spacing` (points) added on each side -- `spacing = 0` (the default) means
+no extra gap beyond that.
 
-For full, literal control over the button's total width instead
-(including the gray highlight box macOS draws on click/hold), set:
+For full, literal control over the slot width instead, set:
 
 ```toml
 item-width = 20
 ```
 
-in `~/.config/aerobar/config.toml`. This changes ONLY the
-button's own footprint -- `spacing` is then ignored, and the
-digit/active-workspace badge is always drawn at its normal,
-font-size-driven size regardless of `item-width`, never scaled up or
-down. Set it narrower than the badge needs and the badge is simply
-clipped by the button's edges rather than shrunk -- a visible consequence
-of that width, not a size change. Pick **Refresh** from the grid icon's
-menu after changing either setting.
+in `~/.config/aerobar/config.toml`. `spacing` is then ignored, and the
+digit/active-workspace badge is still drawn at its normal, font-size-driven
+size, never scaled up or down. Set it narrower than the badge needs and the
+badge is clipped at the slot's edges rather than shrunk. Pick **Refresh**
+from the grid icon's menu after changing either setting.
 
 ## 11. How to configure workspace order
 
@@ -310,28 +305,14 @@ cap the count.
 
 ## 15. Known macOS limitations
 
-- **Status item ordering.** AppKit does not let an app pin an
-  `NSStatusItem` to an exact x-position. New items are placed to the left
-  of items the same process already created, which is why this app
-  creates its visible buttons in reverse order to end up reading
-  left-to-right correctly. Other menu-bar apps launching/quitting around
-  the same time, or the user dragging items (with Cmd) in System
-  Settings, can still shift the whole group left or right -- there is no
-  documented, supported way around this; it's a property of
-  `NSStatusBar` itself.
+- **Status item position.** AppKit does not let an app pin an
+  `NSStatusItem` to an exact x-position. The workspace numbers are one item,
+  so they always stay together, but the strip as a whole (and the separate
+  grid icon) can be moved by Cmd-dragging, or shifted by other menu-bar
+  apps.
 - **No API for "space actually free" next to the notch.** See section 13
   -- the fixed-count default is a deliberate, predictable choice instead
   of an unreliable pixel-width guess.
-- **A residual gap between buttons at the automatic size.** By default
-  (no `item-width` set), each button's own width is `font-size + 10`, plus
-  `spacing` added on each side; on top of that, macOS itself still
-  inserts a small, fixed margin between adjacent `NSStatusItem`s that no
-  app can remove. Set `item-width` explicitly (section 10) for full,
-  literal control instead.
-- **The gray box you see on click-and-hold.** That's macOS's own
-  highlight for the button being pressed, and it always fills the whole
-  button -- so its size is exactly the button's width: `item-width` if
-  you've set one, otherwise the automatic `font-size + 10 + spacing * 2`.
 - **Multiple monitors.** `NSStatusItem`s only ever live in the menu bar of
   the *primary* display, regardless of how many monitors are connected --
   this is a hard macOS limitation, not something this app can work
@@ -361,7 +342,8 @@ AeroBar/
     ├── WorkspaceOrdering.swift       # keyboard-row sort for auto-discovered workspaces
     ├── WorkspaceChangeFileWatcher.swift # instant updates via exec-on-workspace-change
     ├── NotchLayout.swift             # notch detection + which slice of workspaces to show
-    ├── WorkspaceStatusItem.swift     # NSStatusItem creation/styling + menu
+    ├── WorkspaceStatusItem.swift     # status item creation/sizing + menu
+    ├── WorkspaceStripView.swift      # draws the numbers; click/hover/tooltips
     ├── LoginItemManager.swift        # SMAppService wrapper
     ├── Configuration.swift           # config.toml loading + tiny TOML subset parser
     └── Logging.swift                 # os.Logger definitions
