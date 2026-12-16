@@ -2,20 +2,13 @@ import Foundation
 
 /// Everything related to talking to the `aerospace` CLI.
 ///
-/// Design notes (see README "How AeroSpace integration works" for the
-/// research this is based on):
-///   - AeroSpace does not currently expose a socket/IPC event stream that a
-///     third-party process can subscribe to. The only event hook is the
-///     `exec-on-workspace-change` config key, which runs an external
-///     command on every workspace change -- but wiring that up requires
-///     editing the user's ~/.aerospace.toml, which this app must never do
-///     automatically. So workspace-change *detection* here uses a light
-///     poll of `aerospace list-workspaces --focused` (see WorkspaceManager).
-///   - Workspace *switching* and *current-workspace* queries both go
-///     through the documented CLI (`aerospace workspace <name>` and
-///     `aerospace list-workspaces --focused`), invoked via `Process`
-///     directly against the resolved executable path -- no shell, no
-///     dependency on the user's PATH.
+/// This type only runs commands when asked to. Detecting *when* the
+/// workspace changed is WorkspaceChangeFileWatcher's job (see README "How
+/// AeroSpace integration works").
+///
+/// All commands go through the documented CLI, invoked via `Process`
+/// directly against the resolved executable path -- no shell, no
+/// dependency on the user's PATH.
 final class AeroSpaceClient {
     enum ClientError: Error, CustomStringConvertible {
         case executableNotFound
@@ -34,8 +27,8 @@ final class AeroSpaceClient {
         }
     }
 
-    /// Common install locations, checked in order, before falling back to
-    /// a configured override. Homebrew on Apple Silicon and Intel are
+    /// Common install locations, checked in order when there is no valid
+    /// configured override. Homebrew on Apple Silicon and Intel are
     /// listed first since they're by far the most common installs.
     private static let candidatePaths: [String] = [
         "/opt/homebrew/bin/aerospace",
@@ -158,19 +151,11 @@ final class AeroSpaceClient {
         Log.client.info("Switched to workspace \(name, privacy: .public)")
     }
 
-    /// Diagnostic helper: lists all workspaces AeroSpace currently knows
-    /// about (used only for a one-time startup log, not for the UI's
-    /// workspace list, which comes from Configuration so empty/unassigned
-    /// workspaces are never hidden).
+    /// Lists all workspaces AeroSpace currently knows about. This is the
+    /// source of the UI's workspace list, unless config.toml sets
+    /// `workspaces` explicitly.
     func listAllWorkspaces() throws -> [String] {
         let output = try run(["list-workspaces", "--all"])
         return output.split(separator: "\n").map { String($0).trimmingCharacters(in: .whitespaces) }
-    }
-
-    /// True if the aerospace process itself appears to be reachable, i.e.
-    /// a basic command succeeds. Used to distinguish "not installed / not
-    /// running" from a transient error.
-    func isReachable() -> Bool {
-        (try? currentWorkspace()) != nil
     }
 }

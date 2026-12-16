@@ -3,11 +3,10 @@ import Foundation
 import Darwin
 #endif
 
-/// Fast path for workspace-change detection, driven by AeroSpace's own
-/// `exec-on-workspace-change` hook writing the focused workspace name into
-/// a small file. This is what replaces the app's previous
-/// SketchyBar-triggering line -- see README section 3 for the exact
-/// ~/.aerospace.toml snippet.
+/// Workspace-change detection, driven by AeroSpace's own
+/// `exec-on-workspace-change` hook writing to a small file. The file is
+/// only a signal: this class never reads it, it just calls `onChange`.
+/// See README section 3 for the ~/.aerospace.toml snippet.
 ///
 /// The recommended config line is:
 ///
@@ -15,9 +14,9 @@ import Darwin
 ///     'printf "%s" "$AEROSPACE_FOCUSED_WORKSPACE" > "$HOME/.config/aerobar/current-workspace"'
 ///   ]
 ///
-/// Polling (WorkspaceManager's timer) keeps running underneath as a
-/// fallback, so the app works correctly even before this line is added,
-/// or if the watch below can't be established for any reason.
+/// There is no polling fallback. Without this line, or if the watch can't
+/// be established, the focused workspace is only re-read on other events
+/// (launch, Refresh, a click, AeroSpace starting).
 final class WorkspaceChangeFileWatcher {
     private let queue = DispatchQueue(label: "com.anuchito.AeroBar.file-watch")
     private var fileSource: DispatchSourceFileSystemObject?
@@ -40,14 +39,6 @@ final class WorkspaceChangeFileWatcher {
         queue.async { [weak self] in
             self?.tearDown()
         }
-    }
-
-    /// Reads whatever is currently in the notification file, if present.
-    /// Safe to call from any queue.
-    func readCurrentValue() -> String? {
-        guard let data = try? Data(contentsOf: Configuration.currentWorkspaceFileURL) else { return nil }
-        let value = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (value?.isEmpty ?? true) ? nil : value
     }
 
     private func setUp() {
@@ -73,7 +64,7 @@ final class WorkspaceChangeFileWatcher {
         let path = Configuration.configDirectory.path
         let fd = open(path, O_EVTONLY)
         guard fd >= 0 else {
-            Log.workspace.info("Could not watch config directory for instant updates; relying on polling only")
+            Log.workspace.info("Could not watch config directory for instant updates")
             return
         }
         directoryFD = fd

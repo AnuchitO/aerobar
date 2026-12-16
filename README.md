@@ -171,7 +171,7 @@ itself starting or quitting. No polling loop exists anywhere in the app.
 ## 9. How active-workspace detection works
 
 Every update compares the freshly-read focused workspace against the
-app's cached value. The active button is drawn as a single flattened
+app's cached value. The active workspace is drawn as a
 badge -- a solid white, rounded-square background with the digit sized to
 fill it -- deliberately mimicking macOS's own Input Source (language)
 menu-bar glyph, a familiar, unmistakable "this one is selected" look. Every
@@ -280,10 +280,8 @@ cap the count.
   reachable -- either it isn't running, or the executable couldn't be
   found. Check Console.app (see below) for `AeroSpace executable not
   found` or `AeroSpace command failed` messages, and set `aerospace-path`
-  if needed. The app retries automatically; it will never crash or hang
-  the UI while AeroSpace is unavailable.
-- **Buttons appear in the wrong left-to-right order.** See "Known macOS
-  limitations" below.
+  if needed. The app tries again when AeroSpace launches, on the next
+  workspace change, or when you pick **Refresh**.
 - **Workspace switches from a terminal/keybinding aren't reflected.**
   Double-check the `exec-on-workspace-change` line in section 3 is in
   place and `aerospace reload-config` was run afterwards -- without it,

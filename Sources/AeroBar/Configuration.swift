@@ -6,8 +6,8 @@ import Foundation
 /// needs (top-level `key = value` pairs, where value is a string, a bool,
 /// a number, or an array of strings). This avoids pulling in a third-party
 /// TOML dependency for a handful of settings, which keeps the app tiny and
-/// dependency-free. If the file is missing or a key is absent, sensible
-/// defaults are used and nothing is written back to disk.
+/// dependency-free. A missing file is created from the default template;
+/// absent keys fall back to sensible defaults.
 struct Configuration {
     /// Explicit workspace order override. When nil (the default), the
     /// workspace list is discovered dynamically from `aerospace
@@ -21,7 +21,7 @@ struct Configuration {
     /// searches common install locations (see AeroSpaceClient).
     var aerospacePath: String?
 
-    /// Font size (points) used for each workspace status item's title.
+    /// Font size (points) used for the workspace numbers.
     var fontSize: Double = 13
 
     /// Extra horizontal padding (points) added on each side of every
