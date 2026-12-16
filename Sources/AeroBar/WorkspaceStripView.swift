@@ -1,10 +1,10 @@
 import AppKit
 
-/// Draws every visible workspace side by side inside ONE status item, so
-/// macOS treats them as a single menu-bar item and nothing can ever land
-/// between two numbers. Each workspace gets an equal-width "slot"; this
-/// view does its own drawing, click, hover, tooltip and accessibility
-/// handling per slot.
+/// Draws every visible workspace, followed by the grid menu icon, inside ONE
+/// status item, so macOS treats them as a single menu-bar item and nothing
+/// can ever land between them. Each workspace gets an equal-width "slot" and
+/// the menu icon gets the last one; this view does its own drawing, click,
+/// hover, tooltip and accessibility handling per slot.
 final class WorkspaceStripView: NSView {
     struct Content: Equatable {
         var names: [String] = []
@@ -16,7 +16,14 @@ final class WorkspaceStripView: NSView {
         var badgeSide: CGFloat = 23
     }
 
+    static let menuSlotWidth: CGFloat = 24
+
     var onSelect: (String) -> Void = { _ in }
+    var dropdownMenu: NSMenu?
+
+    /// Workspace slots, plus the trailing menu slot.
+    private var slots: Range<Int> { 0..<(content.names.count + 1) }
+    private var menuIndex: Int { content.names.count }
 
     var content = Content() {
         didSet {
@@ -55,12 +62,18 @@ final class WorkspaceStripView: NSView {
     }
 
     private func slotRect(_ index: Int) -> NSRect {
-        NSRect(x: CGFloat(index) * content.slotWidth, y: 0, width: content.slotWidth, height: bounds.height)
+        let width = index == menuIndex ? Self.menuSlotWidth : content.slotWidth
+        return NSRect(x: CGFloat(index) * content.slotWidth, y: 0, width: width, height: bounds.height)
     }
 
-    private func slotIndex(for event: NSEvent) -> Int? {
-        let point = convert(event.locationInWindow, from: nil)
-        return content.names.indices.first { slotRect($0).contains(point) }
+    /// Uses the real cursor position, not `event.locationInWindow`: macOS
+    /// hosts status items out of process and delivers clicks located at the
+    /// center of the item, wherever the user actually clicked.
+    private func slotIndexUnderCursor() -> Int? {
+        guard let window else { return nil }
+        let point = convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+        // Only x picks the slot: the menu bar may be taller than the view.
+        return slots.first { slotRect($0).minX <= point.x && point.x < slotRect($0).maxX }
     }
 
     // MARK: - Drawing
@@ -86,6 +99,35 @@ final class WorkspaceStripView: NSView {
 
             NSGraphicsContext.restoreGraphicsState()
         }
+
+        let menuSlot = slotRect(menuIndex)
+        drawWash(in: menuSlot, isActive: false, index: menuIndex)
+        drawMenuIcon(in: menuSlot)
+    }
+
+    private func drawMenuIcon(in slot: NSRect) {
+        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+        guard let symbol = NSImage(systemSymbolName: "square.grid.3x3", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) else { return }
+        let tinted = NSImage(size: symbol.size, flipped: false) { rect in
+            symbol.draw(in: rect)
+            NSColor.labelColor.set()
+            rect.fill(using: .sourceIn)
+            return true
+        }
+        let size = symbol.size
+        tinted.draw(in: NSRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2, width: size.width, height: size.height))
+    }
+
+    private func openMenu() {
+        // popUp blocks until the menu closes, so the slot stays highlighted
+        // for as long as the menu is open.
+        pressedIndex = menuIndex
+        displayIfNeeded()
+        let origin = NSPoint(x: slotRect(menuIndex).minX, y: isFlipped ? bounds.height + 6 : -6)
+        dropdownMenu?.popUp(positioning: nil, at: origin, in: self)
+        pressedIndex = nil
+        hoveredIndex = nil
     }
 
     /// Faint translucent wash for hover (inactive slots only) and a
@@ -128,11 +170,11 @@ final class WorkspaceStripView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        hoveredIndex = slotIndex(for: event)
+        hoveredIndex = slotIndexUnderCursor()
     }
 
     override func mouseMoved(with event: NSEvent) {
-        hoveredIndex = slotIndex(for: event)
+        hoveredIndex = slotIndexUnderCursor()
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -145,13 +187,19 @@ final class WorkspaceStripView: NSView {
             super.mouseDown(with: event)
             return
         }
-        pressedIndex = slotIndex(for: event)
+        let index = slotIndexUnderCursor()
+        // Like any menu-bar menu, this one opens on press, not on release.
+        if index == menuIndex {
+            openMenu()
+        } else {
+            pressedIndex = index
+        }
     }
 
     /// Like a button: fires only if released over the slot it was pressed on.
     override func mouseUp(with event: NSEvent) {
         defer { pressedIndex = nil }
-        guard let index = pressedIndex, index == slotIndex(for: event),
+        guard let index = pressedIndex, index == slotIndexUnderCursor(),
               content.names.indices.contains(index) else { return }
         onSelect(content.names[index])
     }
@@ -162,18 +210,27 @@ final class WorkspaceStripView: NSView {
         content.isReachable ? "Switch to AeroSpace workspace \(name)" : "AeroSpace is not reachable"
     }
 
+    private func toolTip(forSlot index: Int) -> String {
+        index == menuIndex ? "AeroBar menu" : toolTip(for: content.names[index])
+    }
+
     private func rebuildSlotInfo() {
         removeAllToolTips()
         var elements: [SlotAccessibilityElement] = []
-        for (index, name) in content.names.enumerated() {
+        for index in slots {
             addToolTip(slotRect(index), owner: self, userData: nil)
 
             let element = SlotAccessibilityElement()
             element.setAccessibilityRole(.button)
-            element.setAccessibilityLabel(toolTip(for: name))
+            element.setAccessibilityLabel(toolTip(forSlot: index))
             element.setAccessibilityParent(self)
             element.setAccessibilityFrameInParentSpace(slotRect(index))
-            element.onPress = { [weak self] in self?.onSelect(name) }
+            if index == menuIndex {
+                element.onPress = { [weak self] in self?.openMenu() }
+            } else {
+                let name = content.names[index]
+                element.onPress = { [weak self] in self?.onSelect(name) }
+            }
             elements.append(element)
         }
         setAccessibilityElement(true)
@@ -184,8 +241,8 @@ final class WorkspaceStripView: NSView {
 
 extension WorkspaceStripView: NSViewToolTipOwner {
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
-        guard let index = content.names.indices.first(where: { slotRect($0).contains(point) }) else { return "" }
-        return toolTip(for: content.names[index])
+        guard let index = slots.first(where: { slotRect($0).contains(point) }) else { return "" }
+        return toolTip(forSlot: index)
     }
 }
 

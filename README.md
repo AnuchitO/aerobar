@@ -19,7 +19,8 @@ timers of any kind** -- see section 3.
 ## 1. What it does
 
 - Draws all workspaces in one native `NSStatusItem`, directly in the
-  system menu bar, so no other menu-bar icon can sit between the numbers.
+  system menu bar, together with the grid menu icon, so no other menu-bar
+  icon can sit between them.
 - Clicking a workspace button runs the equivalent of `aerospace workspace
   <name>`.
 - Highlights the currently focused workspace with a small white
@@ -180,8 +181,8 @@ over it and a stronger one while it is pressed.
 
 ## 10. How to configure button size and spacing
 
-All workspaces share one status item, divided into equal-width slots, one
-per workspace. By default each slot is `font-size + 10` wide, plus
+All workspaces share one status item (with the grid icon at its right end),
+divided into equal-width slots, one per workspace. By default each slot is `font-size + 10` wide, plus
 `spacing` (points) added on each side -- `spacing = 0` (the default) means
 no extra gap beyond that.
 
@@ -306,10 +307,9 @@ cap the count.
 ## 15. Known macOS limitations
 
 - **Status item position.** AppKit does not let an app pin an
-  `NSStatusItem` to an exact x-position. The workspace numbers are one item,
-  so they always stay together, but the strip as a whole (and the separate
-  grid icon) can be moved by Cmd-dragging, or shifted by other menu-bar
-  apps.
+  `NSStatusItem` to an exact x-position. The workspace numbers and the grid
+  icon are one item, so they always stay together, but the group as a whole
+  can be moved by Cmd-dragging, or shifted by other menu-bar apps.
 - **No API for "space actually free" next to the notch.** See section 13
   -- the fixed-count default is a deliberate, predictable choice instead
   of an unreliable pixel-width guess.
