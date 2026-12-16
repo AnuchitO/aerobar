@@ -6,8 +6,11 @@ import AppKit
 ///
 /// Deliberately has no timer-based polling of any kind. State changes are
 /// driven entirely by real events:
+///   - AeroSpaceEventStream (`aerospace subscribe`, AeroSpace 0.21+), which
+///     pushes the focused workspace as it changes.
 ///   - WorkspaceChangeFileWatcher, fed by the user's own
-///     exec-on-workspace-change hook, for instant focus updates.
+///     exec-on-workspace-change hook, as the fallback while the event
+///     stream isn't connected (e.g. on an older AeroSpace).
 ///   - NSWorkspace launch/terminate notifications for AeroSpace itself, so
 ///     "AeroSpace isn't running" / "AeroSpace just started" is detected
 ///     the moment it happens, not on the next tick of a timer.
@@ -36,6 +39,10 @@ final class WorkspaceManager {
     private let client: AeroSpaceClient
     private var configuration: Configuration
     private var fileWatcher: WorkspaceChangeFileWatcher?
+    private var eventStream: AeroSpaceEventStream?
+    /// True once the event stream has delivered an event and until it
+    /// disconnects. Only touched on workQueue.
+    private var isStreaming = false
     private var launchObserver: NSObjectProtocol?
     private var terminateObserver: NSObjectProtocol?
     private let workQueue = DispatchQueue(label: "com.anuchito.AeroBar.workspace-events")
@@ -56,16 +63,40 @@ final class WorkspaceManager {
         }
 
         let watcher = WorkspaceChangeFileWatcher { [weak self] in
-            self?.workQueue.async { self?.refreshFocus() }
+            self?.workQueue.async {
+                guard let self, !self.isStreaming else { return }
+                self.refreshFocus()
+            }
         }
         watcher.start()
         self.fileWatcher = watcher
+
+        let stream = AeroSpaceEventStream(
+            executablePath: { [client] in client.executablePath },
+            onWorkspace: { [weak self] name in
+                self?.workQueue.async {
+                    guard let self else { return }
+                    self.isStreaming = true
+                    self.apply(focused: name)
+                }
+            },
+            onDisconnect: { [weak self] in
+                self?.workQueue.async {
+                    guard let self else { return }
+                    self.isStreaming = false
+                    self.refreshFocus()
+                }
+            }
+        )
+        stream.start()
+        self.eventStream = stream
 
         observeAeroSpaceLifecycle()
     }
 
     func stop() {
         fileWatcher?.stop(); fileWatcher = nil
+        eventStream?.stop(); eventStream = nil
         if let launchObserver { NSWorkspace.shared.notificationCenter.removeObserver(launchObserver) }
         if let terminateObserver { NSWorkspace.shared.notificationCenter.removeObserver(terminateObserver) }
         launchObserver = nil
@@ -85,6 +116,7 @@ final class WorkspaceManager {
     /// now. Used by the "Refresh" menu item -- an explicit, user-initiated
     /// action, not a recurring timer.
     func refreshNow() {
+        eventStream?.start()
         workQueue.async { [weak self] in
             self?.refreshList()
             self?.refreshFocus()
@@ -186,21 +218,7 @@ final class WorkspaceManager {
     /// notification file's content blindly.
     private func refreshFocus() {
         do {
-            let focused = try client.currentWorkspace()
-            let wasReachable = isAeroSpaceReachable
-            let changed = focused != currentWorkspace
-            currentWorkspace = focused
-            isAeroSpaceReachable = true
-
-            if changed {
-                Log.workspace.info("Workspace update received: now on \(focused, privacy: .public)")
-            }
-            if !wasReachable {
-                Log.workspace.info("AeroSpace is reachable")
-            }
-            if changed || !wasReachable {
-                publishStateChange()
-            }
+            apply(focused: try client.currentWorkspace())
         } catch {
             let wasReachable = isAeroSpaceReachable
             isAeroSpaceReachable = false
@@ -208,6 +226,25 @@ final class WorkspaceManager {
                 Log.workspace.error("Lost connection to AeroSpace: \(String(describing: error), privacy: .public)")
                 publishStateChange()
             }
+        }
+    }
+
+    /// Records a focused workspace learned from AeroSpace, by query or by
+    /// event. Runs on workQueue.
+    private func apply(focused: String) {
+        let wasReachable = isAeroSpaceReachable
+        let changed = focused != currentWorkspace
+        currentWorkspace = focused
+        isAeroSpaceReachable = true
+
+        if changed {
+            Log.workspace.info("Workspace update received: now on \(focused, privacy: .public)")
+        }
+        if !wasReachable {
+            Log.workspace.info("AeroSpace is reachable")
+        }
+        if changed || !wasReachable {
+            publishStateChange()
         }
     }
 

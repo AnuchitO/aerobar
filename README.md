@@ -59,18 +59,26 @@ undocumented API is used, and there is **no timer that repeatedly runs
 | Need                      | Mechanism used |
 |----------------------------|----------------|
 | Switch workspace            | `aerospace workspace <name>` (run once, on click) |
-| Read the focused workspace  | `aerospace list-workspaces --focused` (run once at launch, and once per real change) |
+| Read the focused workspace  | pushed by `aerospace subscribe`; `aerospace list-workspaces --focused` at launch and in fallback mode |
 | Discover the workspace list | `aerospace list-workspaces --all` (run once at launch, and on "Refresh") |
-| Detect workspace changes    | `exec-on-workspace-change` writing to a file this app watches via a kernel file-system event |
+| Detect workspace changes    | `aerospace subscribe` (AeroSpace 0.21+); on older versions, `exec-on-workspace-change` writing to a file this app watches |
 | Detect AeroSpace start/quit | `NSWorkspace` launch/terminate notifications |
 
 All commands are run with Foundation's `Process`, invoked directly against
 a resolved absolute path to the `aerospace` binary -- never through `/bin/sh`
 or the user's shell `$PATH`.
 
-### Replacing your SketchyBar trigger (required for updates to work)
+### AeroSpace 0.21 and later: nothing to configure
 
-AeroSpace's only change hook is the `exec-on-workspace-change` config key,
+AeroBar keeps one `aerospace subscribe` process running and AeroSpace pushes
+each workspace change to it as a line of JSON. No hook or config edit is
+needed. The process is restarted when AeroSpace relaunches or when you pick
+**Refresh**.
+
+### AeroSpace 0.20 and older: add a hook
+
+Older versions have no `subscribe`, so AeroBar falls back to a file signal.
+AeroSpace's change hook there is the `exec-on-workspace-change` config key,
 which runs one external command on every workspace change. Since this app
 does not poll, **this one-line edit to `~/.aerospace.toml` is what makes
 workspace-change detection work at all** (the app never edits that file
